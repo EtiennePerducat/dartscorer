@@ -651,6 +651,10 @@ const validWeight = w => (typeof w === 'number' && w >= 1 && w <= 99) ? Math.rou
 const fmtWeight = w => nfW.format(w) + ' g';
 // Poids total : en grammes, puis en kilos, puis en tonnes
 const fmtMass = g => g < 999.5 ? nf0.format(g) + ' g' : g < 999950 ? nfW.format(g / 1000) + ' kg' : nfW.format(g / 1e6) + ' t';
+// Distance réglementaire entre la ligne de tir et la cible (pointe acier) : à chaque volée,
+// le joueur fait l'aller-retour pour aller chercher ses fléchettes
+const OCHE_M = 2.37;
+const fmtDist = m => m < 999.5 ? nf0.format(m) + ' m' : nfW.format(m / 1000) + ' km';
 const fmtDate = ts => new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 const fmtDateTime = ts => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const sum = a => a.reduce((x, y) => x + y, 0);
@@ -1014,14 +1018,14 @@ function profileStats(pid) {
     recent: games.slice(-8).reverse(),
     // Fléchettes lancées et poids total : chaque partie compte avec le poids noté au lancement,
     // ou à défaut le poids actuel du profil (parties jouées avant qu'il soit renseigné)
-    weight: validWeight((profile(pid) || {}).weight), thrown: 0, mass: 0, unweighed: 0,
+    weight: validWeight((profile(pid) || {}).weight), thrown: 0, mass: 0, unweighed: 0, volleys: 0,
   };
   for (const g of games) {
     let P;
     try { P = cachedStats(g).P; } catch (e) { continue; }
     const i = g.players.findIndex(p => p.id === pid), s = P[i];
     const w = validWeight(g.players[i].w) ?? A.weight;
-    A.thrown += s.thrown;
+    A.thrown += s.thrown; A.volleys += s.turns;
     if (w != null) A.mass += s.thrown * w; else A.unweighed += s.thrown;
     if (g.type === 'x01') {
       const a = A.x01; a.n++; a.darts += s.darts; a.pts += s.pts; a.best = Math.max(a.best, s.best);
@@ -1938,10 +1942,12 @@ function viewProfile(id) {
     </div><p class="hint">Seules les parties à plusieurs comptent ici. Les parties en solo comptent dans les moyennes.</p></section>`;
   const addW = off ? '' : ` <button class="link" data-action="edit-profile" data-id="${esc(p.id)}">${A.weight != null ? 'Modifier le poids' : 'Indiquer le poids'}</button>`;
   html += `<section class="section"><h2>Fléchettes lancées</h2><div class="kpis">
-    ${kpi(nf0.format(A.thrown), 'fléchettes lancées')}${kpi(A.weight != null ? fmtWeight(A.weight) : '–', 'par fléchette')}${kpi(A.mass ? fmtMass(A.mass) : '–', 'poids total lancé')}</div>
+    ${kpi(nf0.format(A.thrown), 'fléchettes lancées')}${kpi(A.weight != null ? fmtWeight(A.weight) : '–', 'par fléchette')}${kpi(A.mass ? fmtMass(A.mass) : '–', 'poids total lancé')}
+    ${kpi(fmtDist(A.volleys * 2 * OCHE_M), 'parcourus pour aller les chercher')}</div>
     <p class="hint">${A.weight == null && !A.mass ? 'Indique le poids de tes fléchettes pour calculer le poids total lancé.'
       : A.unweighed ? `${nf0.format(A.unweighed)} fléchettes sans poids connu ne sont pas comptées dans le total.`
-      : 'Toutes parties terminées confondues. Chaque partie compte avec le poids des fléchettes du moment.'}${addW}</p></section>`;
+      : 'Toutes parties terminées confondues. Chaque partie compte avec le poids des fléchettes du moment.'}${addW}</p>
+    <p class="hint">Distance : un aller-retour jusqu'à la cible (${OCHE_M.toLocaleString('fr-FR')} m de la ligne de tir) après chaque volée (${A.volleys > 1 ? nf0.format(A.volleys) + ' volées' : '1 volée'} en tout).</p></section>`;
   if (X.n) {
     html += `<section class="section"><h2>301 / 501 <span class="count">${plural(X.n, 'partie')}</span></h2><div class="kpis">
       ${kpi(fmt1(X.avg), 'moyenne par volée')}${kpi(fmt1(X.bestAvg), 'meilleure moyenne')}${kpi(X.best || '–', 'meilleure volée')}

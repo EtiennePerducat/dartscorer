@@ -7,7 +7,7 @@ Compteur de fléchettes pour **301, 501, Cricket et Horloge**, de 1 à 4 joueurs
 - Affichage adapté au téléphone en portrait et à la tablette ou au PC en paysage (la cible prend alors toute la hauteur). Chaque écran remplit la hauteur sans laisser de vide : grande cible sur l'accueil, cible du numéro visé à l'Horloge quand il y a la place. Thème sombre ou clair.
 - Options choisies en début de partie : double in / double out / master out, bust ou non, handicap, manches, variantes du Cricket et de l'Horloge.
 - Sur les grands écrans (tablette, PC), les stats de la partie en cours s'affichent dans la place libre : volées, moyenne, précision, meilleure volée, etc., et un graphique des volées. Seul, en tuiles ; à plusieurs, en tableau comparatif. Le panneau se réduit ou disparaît quand la place manque.
-- Poids des fléchettes dans le profil (facultatif) : la fiche du joueur affiche le nombre de fléchettes lancées et le poids total lancé. Chaque partie garde le poids du moment, donc changer de fléchettes ne fausse pas le total.
+- Poids des fléchettes dans le profil (facultatif) : la fiche du joueur affiche le nombre de fléchettes lancées, le poids total lancé et la distance parcourue pour aller les chercher (un aller-retour de 2 × 2,37 m par volée). Chaque partie garde le poids du moment, donc changer de fléchettes ne fausse pas le total.
 - Stats par joueur : moyenne par volée, 100+ / 140+ / 180, finish, MPR, victoires, face-à-face, courbes d'évolution.
 - Photo de profil prise avec l'appareil photo du téléphone ou de la tablette (ou choisie dans la galerie), affichée dans les listes et pendant la partie.
 - Gestion des profils (Réglages › Gérer les profils) : recherche, tri, archivage et restauration, fusion des doublons, suppression définitive.
