@@ -612,6 +612,10 @@ input[type=text]:focus,input[type=search]:focus{border-color:var(--accent);outli
 .avatar-edit .cam .ic{width:16px;height:16px;color:inherit}
 .photo-edit{display:flex;align-items:center;gap:16px;margin:12px 0 4px}
 .photo-btns{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.unit-in{display:flex;align-items:center;gap:12px}
+.unit-in input[type=text]{width:120px;flex:none;text-align:center}
+.unit-in span{color:var(--muted);font-family:var(--font);font-size:.9rem}
+.lbl .muted{font-weight:400}
 .photo-btns .btn{min-height:44px;padding:0 14px;justify-content:flex-start}
 .chip.with-photo{padding-left:6px}
 .sel-item .avatar{flex:none}
@@ -640,6 +644,17 @@ const isNum = v => v != null && isFinite(v);
 const fmt1 = v => isNum(v) ? nf1.format(v) : '–';
 const fmtInt = v => isNum(v) ? String(Math.round(v)) : '–';
 const fmtPct = v => isNum(v) ? Math.round(v * 100) + ' %' : '–';
+const nf0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+const nfW = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+// Poids des fléchettes d'un joueur, en grammes (une décimale), ou null s'il n'est pas renseigné
+const validWeight = w => (typeof w === 'number' && w >= 1 && w <= 99) ? Math.round(w * 10) / 10 : null;
+const fmtWeight = w => nfW.format(w) + ' g';
+// Poids total : en grammes, puis en kilos, puis en tonnes
+const fmtMass = g => g < 999.5 ? nf0.format(g) + ' g' : g < 999950 ? nfW.format(g / 1000) + ' kg' : nfW.format(g / 1e6) + ' t';
+// Distance réglementaire entre la ligne de tir et la cible (pointe acier) : à chaque volée,
+// le joueur fait l'aller-retour pour aller chercher ses fléchettes
+const OCHE_M = 2.37;
+const fmtDist = m => m < 999.5 ? nf0.format(m) + ' m' : nfW.format(m / 1000) + ' km';
 const fmtDate = ts => new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 const fmtDateTime = ts => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const sum = a => a.reduce((x, y) => x + y, 0);
@@ -940,7 +955,7 @@ function matchStats(g) {
   const st = replay(g), n = g.players.length;
   const P = g.players.map(() => ({
     darts: 0, pts: 0, turns: 0, best: 0, c100: 0, c140: 0, c180: 0, bestFinish: 0,
-    att: 0, hit: 0, marks: 0, hits: 0, finishDarts: [], legsWon: 0,
+    att: 0, hit: 0, marks: 0, hits: 0, finishDarts: [], legsWon: 0, thrown: 0,
   }));
   st.legs.forEach(L => {
     const legDarts = Array(n).fill(0);
@@ -948,6 +963,7 @@ function matchStats(g) {
       const s = P[t.p];
       const nd = (g.type === 'x01' && t.bust) ? 3 : t.darts.length;
       s.darts += nd; s.turns++; legDarts[t.p] += nd;
+      s.thrown += t.darts.length;   // fléchettes réellement lancées (un bust ne compte pas pour 3)
       if (g.type === 'x01') {
         s.pts += t.pts; s.best = Math.max(s.best, t.pts);
         if (t.pts === 180) s.c180++; else if (t.pts >= 140) s.c140++; else if (t.pts >= 100) s.c100++;
@@ -1000,11 +1016,17 @@ function profileStats(pid) {
     wins: { x01: [0, 0], cricket: [0, 0], clock: [0, 0] },
     h2h: new Map(),
     recent: games.slice(-8).reverse(),
+    // Fléchettes lancées et poids total : chaque partie compte avec le poids noté au lancement,
+    // ou à défaut le poids actuel du profil (parties jouées avant qu'il soit renseigné)
+    weight: validWeight((profile(pid) || {}).weight), thrown: 0, mass: 0, unweighed: 0, volleys: 0,
   };
   for (const g of games) {
     let P;
     try { P = cachedStats(g).P; } catch (e) { continue; }
     const i = g.players.findIndex(p => p.id === pid), s = P[i];
+    const w = validWeight(g.players[i].w) ?? A.weight;
+    A.thrown += s.thrown; A.volleys += s.turns;
+    if (w != null) A.mass += s.thrown * w; else A.unweighed += s.thrown;
     if (g.type === 'x01') {
       const a = A.x01; a.n++; a.darts += s.darts; a.pts += s.pts; a.best = Math.max(a.best, s.best);
       a.c100 += s.c100; a.c140 += s.c140; a.c180 += s.c180; a.bestFinish = Math.max(a.bestFinish, s.bestFinish);
@@ -1133,6 +1155,8 @@ function profileModal(p, onSave) {
         </div></div>
       <label class="lbl" for="pname">Nom</label>
       <input type="text" id="pname" data-input="pname" maxlength="24" value="${p ? esc(p.name) : ''}" placeholder="Ex. Marie" autofocus>
+      <label class="lbl" for="pweight">Poids d'une fléchette <span class="muted">(facultatif)</span></label>
+      <div class="unit-in"><input type="text" id="pweight" inputmode="decimal" maxlength="6" value="${p && validWeight(p.weight) != null ? esc(nfW.format(p.weight)) : ''}" placeholder="Ex. 22"><span>grammes</span></div>
       <div class="lbl">Couleur</div>
       <div class="swatches">${Array.from({ length: COLORS }, (_, i) =>
         `<button type="button" class="sw ${i === app.modalColor ? 'on' : ''}" style="--pc:var(--p${i})" data-action="pick-color" data-c="${i}" aria-label="Couleur ${i + 1}"></button>`).join('')}</div>
@@ -1489,8 +1513,9 @@ function startGame() {
     : s.type === 'cricket' ? { mode: o.mode, legs: o.legs }
     : { zone: o.zone, jumps: o.zone === 'all' && o.jumps, end: o.end, legs: o.legs };
   const players = s.players.map(id => {
-    const p = profile(id), e = { id: p.id, name: p.name, color: validColor(p.color) };
+    const p = profile(id), e = { id: p.id, name: p.name, color: validColor(p.color) }, w = validWeight(p.weight);
     if (s.type === 'x01' && o.handicap) e.start = s.hcp[id] || o.start;
+    if (w != null) e.w = w;   // poids des fléchettes au moment de la partie (pour le poids total lancé)
     return e;
   });
   db.current = { id: uid(), type: s.type, opts, players, darts: [], createdAt: Date.now() };
@@ -1908,13 +1933,21 @@ function viewProfile(id) {
   let html = `<main class="page">
     ${topbar('', tools, off ? 'admin' : 'players')}
     <div class="prof-head">${off ? avatar(p, 'xl') : `<button class="avatar-edit" data-action="edit-profile" data-id="${esc(p.id)}" aria-label="${p.photo ? 'Changer la photo' : 'Ajouter une photo'}" title="${p.photo ? 'Changer la photo' : 'Ajouter une photo'}">${avatar(p, 'xl')}<span class="cam">${icon('camera')}</span></button>`}<div><h2>${esc(p.name)}</h2>
-      <div class="muted small">${plural(A.games, 'partie')} jouée${A.games > 1 ? 's' : ''}${p.createdAt ? ' · depuis le ' + fmtDate(p.createdAt) : ''}</div></div></div>
+      <div class="muted small">${plural(A.games, 'partie')} jouée${A.games > 1 ? 's' : ''}${p.createdAt ? ' · depuis le ' + fmtDate(p.createdAt) : ''}${A.weight != null ? ' · fléchettes de ' + fmtWeight(A.weight) : ''}</div></div></div>
     ${off ? `<div class="note"><span>${admStatusText(p)} : ce joueur n'apparaît plus dans les listes.</span><button class="btn" data-action="adm-restore" data-id="${esc(p.id)}">${icon('undo')} Restaurer</button></div>` : ''}`;
   if (!A.games) return html + `<div class="empty"><p>Pas encore de partie terminée. Les stats apparaîtront ici.</p><button class="btn primary" data-action="go" data-to="setup">Nouvelle partie</button></div></main>`;
   html += `<section class="section"><h2>Victoires</h2><div class="kpis">
     ${kpi(fmtPct(A.winPct), 'de victoires')}${kpi(A.won + ' / ' + A.played, 'parties gagnées')}
     ${['x01', 'cricket', 'clock'].filter(k => A.wins[k][0]).map(k => kpi(`${A.wins[k][1]} / ${A.wins[k][0]}`, { x01: '301 / 501', cricket: 'Cricket', clock: 'Horloge' }[k])).join('')}
     </div><p class="hint">Seules les parties à plusieurs comptent ici. Les parties en solo comptent dans les moyennes.</p></section>`;
+  const addW = off ? '' : ` <button class="link" data-action="edit-profile" data-id="${esc(p.id)}">${A.weight != null ? 'Modifier le poids' : 'Indiquer le poids'}</button>`;
+  html += `<section class="section"><h2>Fléchettes lancées</h2><div class="kpis">
+    ${kpi(nf0.format(A.thrown), 'fléchettes lancées')}${kpi(A.weight != null ? fmtWeight(A.weight) : '–', 'par fléchette')}${kpi(A.mass ? fmtMass(A.mass) : '–', 'poids total lancé')}
+    ${kpi(fmtDist(A.volleys * 2 * OCHE_M), 'parcourus pour aller les chercher')}</div>
+    <p class="hint">${A.weight == null && !A.mass ? 'Indique le poids de tes fléchettes pour calculer le poids total lancé.'
+      : A.unweighed ? `${nf0.format(A.unweighed)} fléchettes sans poids connu ne sont pas comptées dans le total.`
+      : 'Toutes parties terminées confondues. Chaque partie compte avec le poids des fléchettes du moment.'}${addW}</p>
+    <p class="hint">Distance : un aller-retour jusqu'à la cible (${OCHE_M.toLocaleString('fr-FR')} m de la ligne de tir) après chaque volée (${A.volleys > 1 ? nf0.format(A.volleys) + ' volées' : '1 volée'} en tout).</p></section>`;
   if (X.n) {
     html += `<section class="section"><h2>301 / 501 <span class="count">${plural(X.n, 'partie')}</span></h2><div class="kpis">
       ${kpi(fmt1(X.avg), 'moyenne par volée')}${kpi(fmt1(X.bestAvg), 'meilleure moyenne')}${kpi(X.best || '–', 'meilleure volée')}
@@ -2041,6 +2074,7 @@ function mergeProfiles(fromId, toId) {
   remap(db.current);
   from.deleted = true; from.mergedInto = toId;
   if (!to.photo && from.photo) to.photo = from.photo;
+  if (validWeight(to.weight) == null && validWeight(from.weight) != null) to.weight = from.weight;
   const s = db.settings.setup;
   if (s && Array.isArray(s.players)) {
     const i = s.players.indexOf(fromId);
@@ -2232,6 +2266,8 @@ function sanitizeGame(g) {
     players: g.players.map(p => {
       const e = { id: String(p && p.id).slice(0, 64), name: String((p && p.name) || 'Joueur').slice(0, 24), color: validColor(p && p.color) };
       if (p && Number.isInteger(p.start) && p.start > 1 && p.start <= 1001) e.start = p.start;
+      const w = p && validWeight(p.w);
+      if (w != null) e.w = w;
       return e;
     }),
     darts: g.darts.slice(), createdAt: +g.createdAt || g.finishedAt, finishedAt: g.finishedAt,
@@ -2248,8 +2284,12 @@ function importData(obj) {
     const clean = { id: p.id.slice(0, 64), name: p.name.trim().slice(0, 24), color: validColor(p.color), createdAt: +p.createdAt || Date.now() };
     if (p.deleted) clean.deleted = true;
     if (validPhoto(p.photo)) clean.photo = p.photo;
-    // Profil déjà présent : rien n'est écrasé, mais il récupère la photo s'il n'en a pas
-    const adopt = x => { if (clean.photo && !x.photo) x.photo = clean.photo; };
+    if (validWeight(p.weight) != null) clean.weight = validWeight(p.weight);
+    // Profil déjà présent : rien n'est écrasé, mais il récupère la photo et le poids s'il n'en a pas
+    const adopt = x => {
+      if (clean.photo && !x.photo) x.photo = clean.photo;
+      if (clean.weight != null && validWeight(x.weight) == null) x.weight = clean.weight;
+    };
     const byId = profile(clean.id);
     if (byId) { adopt(byId); map[p.id] = byId.id; continue; }
     const byName = !clean.deleted && db.profiles.find(x => !x.deleted && x.name.toLowerCase() === clean.name.toLowerCase());
@@ -2457,7 +2497,11 @@ const actions = {
   rematch: () => {
     const g = db.current;
     if (!g) return;
-    const players = [...g.players.slice(1), g.players[0]].map(p => Object.assign({}, p, { name: pname(p), color: pcolor(p) }));
+    const players = [...g.players.slice(1), g.players[0]].map(p => {
+      const e = Object.assign({}, p, { name: pname(p), color: pcolor(p) }), pr = profile(p.id), w = pr ? validWeight(pr.weight) : null;
+      if (pr) { if (w != null) e.w = w; else delete e.w; }
+      return e;
+    });
     db.current = { id: uid(), type: g.type, opts: Object.assign({}, g.opts), players, darts: [], createdAt: Date.now() };
     app.mod = 0; persist.current(); render();
     if (players.length > 1) voice.say(`Revanche ! ${players[0].name} commence`);
@@ -2488,8 +2532,11 @@ const submits = {
     const fail = m => { err.textContent = m; err.hidden = false; };
     if (!name) return fail('Donne un nom au joueur.');
     if (db.profiles.some(x => !x.deleted && x.id !== id && x.name.toLowerCase() === name.toLowerCase())) return fail('Ce nom existe déjà.');
+    const wRaw = ($('#pweight') || { value: '' }).value.trim().replace(',', '.').replace(/\s*g$/i, ''), weight = wRaw ? validWeight(+wRaw) : null;
+    if (wRaw && weight == null) return fail('Indique le poids d\'une fléchette en grammes, entre 1 et 99 (ex. 22 ou 22,5).');
     const draft = id ? Object.assign({}, profile(id), { name, color: app.modalColor }) : { id: uid(), name, color: app.modalColor, createdAt: Date.now() };
     if (app.modalPhoto) draft.photo = app.modalPhoto; else delete draft.photo;
+    if (weight != null) draft.weight = weight; else delete draft.weight;
     // On vérifie que ça tient dans le stockage avant de modifier quoi que ce soit (une photo peut le remplir)
     const list = id ? db.profiles.map(x => x.id === id ? draft : x) : db.profiles.concat(draft);
     if (storageOK && !trySave('profiles', list)) {
@@ -2497,7 +2544,7 @@ const submits = {
         : 'Le stockage du navigateur est plein : impossible d\'enregistrer.');
     }
     let p;
-    if (id) { p = profile(id); Object.assign(p, draft); if (!draft.photo) delete p.photo; }
+    if (id) { p = profile(id); Object.assign(p, draft); if (!draft.photo) delete p.photo; if (draft.weight == null) delete p.weight; }
     else { p = draft; db.profiles.push(p); }
     if (!storageOK) persist.profiles();
     closeModal();
